@@ -4,7 +4,7 @@ icon: devicon-plain:cloudflareworkers
 
 # Cloudflare
 
-> Store data in Cloudflare KV or R2 storage.
+> Store data in Cloudflare KV, R2, or Cache API storage.
 
 ## CloudFlare KV (binding)
 
@@ -181,3 +181,77 @@ To use Cloudflare R2 over HTTP, you can use [s3 driver](/drivers/s3).
 
 > [!NOTE]
 > Make sure to set `region` to `auto`
+
+## Cloudflare Cache API
+
+> Store data using the Cloudflare Workers Cache API.
+
+::warning
+This is an experimental driver! This driver only works in a Cloudflare Worker environment. The Cache API has several important limitations:
+<br>
+
+- Cache is local to each data center (not globally replicated like KV)
+  <br>
+- Cached items may be evicted at any time based on cache pressure
+  <br>
+- No native support for listing keys (`getKeys` uses in-memory tracking)
+  <br>
+- `cache.delete` only purges from the local data center
+  ::
+
+### Usage
+
+**Driver name:** `cloudflare-cache`
+
+::read-more{to="https://developers.cloudflare.com/workers/runtime-apis/cache/"}
+Learn more about Cloudflare Workers Cache API.
+::
+
+The Cache API allows you to store Response objects in Cloudflare's edge cache. This is useful for caching computed results, API responses, or any data that benefits from edge caching.
+
+```js
+import { createStorage } from "unstorage";
+import cloudflareCacheDriver from "unstorage/drivers/cloudflare-cache";
+
+// Using default cache (caches.default)
+const storage = createStorage({
+  driver: cloudflareCacheDriver({
+    base: "my-app",
+  }),
+});
+
+// Using a named cache
+const storage = createStorage({
+  driver: cloudflareCacheDriver({
+    base: "my-app",
+    cacheName: "my-custom-cache",
+  }),
+});
+
+// With default TTL
+const storage = createStorage({
+  driver: cloudflareCacheDriver({
+    base: "my-app",
+    ttl: 3600, // 1 hour in seconds
+  }),
+});
+```
+
+**Options:**
+
+- `base`: Optional prefix to use for all keys (namespacing).
+- `baseURL`: Base URL used to construct cache keys. Default is `https://cache.unstorage.local`.
+- `cacheName`: Optional cache name to use with `caches.open()`. If not provided, `caches.default` is used.
+- `ttl`: Default TTL for all items in seconds. Sets `Cache-Control: s-maxage=<ttl>` on cached responses.
+- `binding`: Direct Cache instance binding (useful for testing).
+
+**Transaction options:**
+
+- `ttl`: Supported for `setItem(key, value, { ttl: number /* seconds */ })`
+
+**Limitations:**
+
+- `getKeys`: Returns only keys that were set during the current driver instance lifetime (in-memory tracking). Keys set by other workers or previous instances are not discoverable.
+- `clear`: Only clears keys tracked by the current driver instance.
+- Cache entries may be evicted at any time by Cloudflare based on cache pressure and popularity.
+- The `cache.delete` method only purges content from the cache in the data center where the Worker was invoked.
