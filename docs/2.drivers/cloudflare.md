@@ -4,7 +4,7 @@ icon: devicon-plain:cloudflareworkers
 
 # Cloudflare
 
-> Store data in Cloudflare KV or R2 storage.
+> Store data in Cloudflare KV, R2 storage, or Cache API.
 
 ## CloudFlare KV (binding)
 
@@ -181,3 +181,59 @@ To use Cloudflare R2 over HTTP, you can use [s3 driver](/drivers/s3).
 
 > [!NOTE]
 > Make sure to set `region` to `auto`
+
+## Cloudflare Cache API
+
+> Use Cloudflare's Cache API to store and retrieve cached responses in Workers.
+
+::warning
+This is an experimental driver. It only works within a Cloudflare Worker environment and has significant limitations (see below).
+::
+
+### Usage
+
+**Driver name:** `cloudflare-cache`
+
+::read-more{to="https://developers.cloudflare.com/workers/runtime-apis/cache"}
+Learn more about Cloudflare Cache API.
+::
+
+```js
+import { createStorage } from "unstorage";
+import cloudflareCacheDriver from "unstorage/drivers/cloudflare-cache";
+
+// Using the default cache (caches.default)
+const storage = createStorage({
+  driver: cloudflareCacheDriver({
+    base: "app", // optional prefix
+  }),
+});
+
+// Using a named cache
+const storage = createStorage({
+  driver: cloudflareCacheDriver({
+    cacheName: "my-custom-cache",
+    base: "app",
+  }),
+});
+```
+
+**Options:**
+
+- `cacheName`: Named cache to use via `caches.open()`. If not specified, uses `caches.default`.
+- `base`: Prefix to add to all stored keys.
+- `cacheUrl`: Base URL for constructing internal cache keys (default: `https://unstorage.local`).
+- `defaultTTL`: Default TTL in seconds when not specified per-item (default: `31536000` - 1 year). Cache API requires `Cache-Control` headers.
+
+**Transaction options:**
+
+- `ttl`: Set TTL in seconds for `setItem(key, value, { ttl: number })`. Internally uses `Cache-Control: max-age`.
+
+### Limitations
+
+- **No key listing**: `getKeys()` always returns an empty array (Cache API limitation).
+- **No bulk clear**: `clear()` is a no-op (Cache API doesn't support bulk deletion).
+- **Data center scoped**: Cached data is local to each Cloudflare data center, not globally replicated like KV.
+- **Workers only**: This driver only works within the Cloudflare Workers runtime.
+- **Response-based**: Values are stored as HTTP Response bodies internally.
+- **Local testing**: The Cache API is not fully simulated in `wrangler dev` or `getPlatformProxy()`. Full testing requires deployment to a real Worker.
